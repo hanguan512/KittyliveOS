@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remote name="gh" fetch="https://github.com" />
+
+  <!-- senna bring-up (LineageOS 24.0), by realme-GT-Neo5-Development / Quantom2 -->
+  <project path="device/realme/senna"
+           name="realme-GT-Neo5-Development/android_device_realme_senna"
+           remote="gh" revision="lineage-24.0" />
+
+  <project path="device/oneplus/sm8450-common"
+           name="realme-GT-Neo5-Development/android_device_oneplus_sm8450-common"
+           remote="gh" revision="lineage-24.0" />
+
+  <project path="hardware/oplus"
+           name="realme-GT-Neo5-Development/android_hardware_oplus"
+           remote="gh" revision="lineage-24.0" />
+
+  <project path="hardware/pixelworks/interfaces"
+           name="LineageOS/android_hardware_pixelworks_interfaces"
+           remote="gh" revision="lineage-24.0" />
+
+  <!-- AAC RichTap vibrator AIDL (required by hardware/oplus richtap HAL) -->
+  <project path="hardware/aac/interfaces"
+           name="PixelOS-CLO/android_hardware_aac_interfaces"
+           remote="gh" revision="seventeen" />
+
+  <!-- kernel + modules -->
+  <project path="kernel/oneplus/sm8450"
+           name="realme-GT-Neo5-Development/android_kernel_oneplus_sm8450"
+           remote="gh" revision="lineage-24.0" />
+
+  <project path="kernel/oneplus/sm8450-devicetrees"
+           name="realme-GT-Neo5-Development/android_kernel_oneplus_sm8450-devicetrees"
+           remote="gh" revision="lineage-24.0" />
+
+  <project path="kernel/oneplus/sm8450-modules"
+           name="realme-GT-Neo5-Development/android_kernel_oneplus_sm8450-modules"
+           remote="gh" revision="lineage-24.0" />
+
+  <project path="kernel/oneplus/sm8450-modules-oplus"
+           name="realme-GT-Neo5-Development/android_kernel_oneplus_sm8450-modules-oplus"
+           remote="gh" revision="lineage-24.0" />
+
+  <!-- proprietary blobs (Git LFS) -->
+  <project path="vendor/realme/senna"
+           name="realme-GT-Neo5-Development/proprietary_vendor_realme_senna"
+           remote="gh" revision="lineage-24.0" />
+
+  <project path="vendor/oneplus/sm8450-common"
+           name="realme-GT-Neo5-Development/proprietary_vendor_oneplus_sm8450-common"
+           remote="gh" revision="lineage-24.0" />
+</manifest>

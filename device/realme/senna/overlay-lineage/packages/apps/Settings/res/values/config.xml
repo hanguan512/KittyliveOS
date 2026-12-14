@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <bool name="config_show_system_update_settings">false</bool>
+    <bool name="config_additional_system_update_setting_enable">false</bool>
+</resources>

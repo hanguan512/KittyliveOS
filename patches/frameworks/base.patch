@@ -1,0 +1,145 @@
+diff --git a/core/res/res/values-zh-rCN/hardware_startup_strings.xml b/core/res/res/values-zh-rCN/hardware_startup_strings.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..fdb3fa870b8a377bb44f39f90e8828e685b418c8
+--- /dev/null
++++ b/core/res/res/values-zh-rCN/hardware_startup_strings.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <string name="hardware_startup_notification_title">硬件服务不可用</string>
++    <string name="hardware_startup_sensors_unavailable">系统已启动，但传感器服务未就绪。自动旋转等功能可能受限。</string>
++    <string name="hardware_startup_audio_unavailable">系统已启动，但音频服务未就绪。声音和录音功能可能受限。</string>
++</resources>
+diff --git a/core/res/res/values/hardware_startup_strings.xml b/core/res/res/values/hardware_startup_strings.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce5f3a1e84c1615e4852e8cb4de4dd7a8214d9f4
+--- /dev/null
++++ b/core/res/res/values/hardware_startup_strings.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <string name="hardware_startup_notification_title">Hardware service unavailable</string>
++    <string name="hardware_startup_sensors_unavailable">Android started, but the sensor service did not become available. Features such as auto-rotation may be limited.</string>
++    <string name="hardware_startup_audio_unavailable">Android started, but the audio service did not become available. Sound and recording may be limited.</string>
++</resources>
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index f20a2b6a0e74fe8155c33d73ff446a4c47273f80..fa18350734e865d19d41d5a08c1f98b09f53a65a 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -6623,6 +6623,9 @@
+   <java-symbol type="string" name="do_not_disturb_sync_notification_channel_name" />
+   <java-symbol type="string" name="do_not_disturb_sync_notification_title" />
+   <java-symbol type="string" name="do_not_disturb_sync_notification_content" />
++  <java-symbol type="string" name="hardware_startup_notification_title" />
++  <java-symbol type="string" name="hardware_startup_sensors_unavailable" />
++  <java-symbol type="string" name="hardware_startup_audio_unavailable" />
+   <java-symbol type="drawable" name="ic_cross_device_sync_airplane" />
+   <!-- Disable the Video Capability over IWLAN when Wi-Fi Calling is turned off  -->
+   <java-symbol type="bool" name="config_disable_video_capability_when_wfc_off" />
+diff --git a/services/core/java/com/android/server/HardwareServiceStartupMonitor.java b/services/core/java/com/android/server/HardwareServiceStartupMonitor.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..fb0f95d3d44f0beefd9f5c09aee954b5bd120df7
+--- /dev/null
++++ b/services/core/java/com/android/server/HardwareServiceStartupMonitor.java
+@@ -0,0 +1,85 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.server;
++
++import android.app.Notification;
++import android.app.NotificationManager;
++import android.content.Context;
++import android.hardware.Sensor;
++import android.hardware.SensorManager;
++import android.os.HwBinder;
++import android.os.RemoteException;
++import android.os.ServiceManager;
++import android.os.UserHandle;
++import android.util.Slog;
++
++import com.android.internal.R;
++import com.android.internal.notification.SystemNotificationChannels;
++import com.android.internal.os.BackgroundThread;
++
++import java.util.NoSuchElementException;
++
++/** Reports unavailable hardware services after the device has finished booting. */
++public final class HardwareServiceStartupMonitor extends SystemService {
++    private static final String TAG = "HardwareServiceStartup";
++    private static final String AGM_INTERFACE = "vendor.qti.hardware.AGMIPC@1.0::IAGM";
++    private static final int SENSORS_NOTIFICATION = 1;
++    private static final int AUDIO_NOTIFICATION = 2;
++
++    public HardwareServiceStartupMonitor(Context context) {
++        super(context);
++    }
++
++    @Override
++    public void onStart() {}
++
++    @Override
++    public void onBootPhase(int phase) {
++        if (phase == PHASE_BOOT_COMPLETED) {
++            BackgroundThread.getHandler().post(this::checkServices);
++        }
++    }
++
++    private void checkServices() {
++        final SensorManager sensors = getContext().getSystemService(SensorManager.class);
++        if (sensors == null || sensors.getSensorList(Sensor.TYPE_ALL).isEmpty()) {
++            report(SENSORS_NOTIFICATION, R.string.hardware_startup_sensors_unavailable,
++                    "No sensors available after boot");
++        }
++        if (!isAudioAvailable()) {
++            report(AUDIO_NOTIFICATION, R.string.hardware_startup_audio_unavailable,
++                    "Audio HAL or native audio services unavailable after boot");
++        }
++    }
++
++    private static boolean isAudioAvailable() {
++        if (ServiceManager.checkService("media.audio_flinger") == null
++                || ServiceManager.checkService("media.audio_policy") == null) {
++            return false;
++        }
++        try {
++            return HwBinder.getService(AGM_INTERFACE, "default") != null;
++        } catch (RemoteException | NoSuchElementException e) {
++            return false;
++        }
++    }
++
++    private void report(int id, int messageId, String logMessage) {
++        Slog.e(TAG, logMessage);
++        final Context context = getContext();
++        final NotificationManager notifications = context.getSystemService(NotificationManager.class);
++        final CharSequence message = context.getText(messageId);
++        final Notification notification = new Notification.Builder(context,
++                SystemNotificationChannels.ALERTS)
++                .setSmallIcon(R.drawable.stat_notify_error)
++                .setContentTitle(context.getText(R.string.hardware_startup_notification_title))
++                .setContentText(message)
++                .setStyle(new Notification.BigTextStyle().bigText(message))
++                .setCategory(Notification.CATEGORY_SYSTEM)
++                .setSilent(true)
++                .build();
++        notifications.notifyAsUser(TAG, id, notification, UserHandle.ALL);
++    }
++}
+diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
+index 4bb406fc598d41dee71cc551812a0897af2c3044..e3af133aac2af26a446b776dea512e857a5c5749 100644
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -1461,6 +1461,9 @@ public final class SystemServer implements Dumpable {
+         t.traceBegin("StartSensorService");
+         mSystemServiceManager.startService(SensorService.class);
+         t.traceEnd();
++        if (SystemProperties.getInt("ro.boot.hal_registration_timeout_ms", 0) > 0) {
++            mSystemServiceManager.startService(HardwareServiceStartupMonitor.class);
++        }
+         t.traceEnd(); // startBootstrapServices
+     }
+ 

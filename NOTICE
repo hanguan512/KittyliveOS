@@ -1,0 +1,41 @@
+kittyliveOS
+Copyright (c) 2026 瀚观
+
+This repository contains original build scripts, patches, device configuration,
+and artwork for kittyliveOS, together with modifications to third-party
+open-source projects.
+
+The MIT license in LICENSE applies to the original contents of this repository.
+Files copied from or patched against upstream projects remain under their
+original licenses. The corresponding license headers in those files are kept.
+
+Third-party components
+----------------------
+
+LineageOS / Android Open Source Project
+  License: Apache-2.0 (mostly)
+  https://github.com/LineageOS
+  https://android.googlesource.com/
+
+realme senna / OnePlus sm8450 device trees, kernel and vendor projects
+  Upstream: https://github.com/realme-GT-Neo5-Development
+  Licenses: Apache-2.0 / GPL-2.0, as stated in the upstream repositories.
+  Proprietary blobs are not included in this repository.
+
+MindTheGapps (vendor_gapps)
+  Not redistributed by this repository.
+  The local manifest points to the upstream GitLab repository.
+  https://gitlab.com/MindTheGapps/vendor_gapps
+
+FlClash
+  License: GPL-3.0
+  https://github.com/chen08209/FlClash
+  The prebuilt APK is included in the device tree for reproducibility.
+  Source code is available from the upstream project.
+
+AndroidX, Material Components and other libraries
+  Licensed under Apache-2.0; see the respective upstream projects.
+
+Artwork
+  Boot animation, wallpaper, logo and launcher icons were provided by the
+  kittyliveOS authors. If you reuse them, keep the project attribution.

@@ -1,0 +1,29 @@
+## All proprietary files from this list, unless pinned and noted otherwise,
+## are from realme GT3 240W (16.0.5.1320(EX01), RMX3709_11.H.45).
+
+# Exceptions:
+# abl.img: from realme GT 2 Master Explorer (RMX3551_11.A.18)
+# modem.img: from realme GT3 (15.0.0.510(EX01), RMX3709_11.F.23)
+abl.img;AB|8926e8d2882a78bf77a3da6830b7e0553029e846
+aop.img;AB
+aop_config.img;AB
+bluetooth.img;AB
+cpucp.img;AB
+devcfg.img;AB
+dsp.img;AB
+engineering_cdt.img;AB
+featenabler.img;AB
+hyp.img;AB
+imagefv.img;AB
+keymaster.img;AB
+modem.img;AB|fe979b0d1bd91067e9d723f14e19df97462a4d93
+oplus_sec.img;AB
+qupfw.img;AB
+shrm.img;AB
+splash.img;AB
+tz.img;AB
+uefi.img;AB
+uefisecapp.img;AB
+xbl.img;AB
+xbl_config.img;AB
+xbl_ramdump.img;AB

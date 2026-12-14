@@ -1,0 +1,37 @@
+diff --git a/build/tasks/bacon.mk b/build/tasks/bacon.mk
+index 272a4b8efa60ff2f6c3f935bb6567b79df77782d..5b86551588d3a2a8692465cf21f6352aa7d49fbd 100644
+--- a/build/tasks/bacon.mk
++++ b/build/tasks/bacon.mk
+@@ -16,7 +16,11 @@
+ # -----------------------------------------------------------------
+ # Lineage OTA update package
+ 
++ifeq ($(TARGET_PRODUCT),lineage_senna)
++LINEAGE_TARGET_PACKAGE := $(PRODUCT_OUT)/kittyliveOS-$(LINEAGE_VERSION).zip
++else
+ LINEAGE_TARGET_PACKAGE := $(PRODUCT_OUT)/lineage-$(LINEAGE_VERSION).zip
++endif
+ 
+ SHA256 := prebuilts/build-tools/path/$(HOST_PREBUILT_TAG)/sha256sum
+ 
+diff --git a/config/common.mk b/config/common.mk
+index c3a9eedfd7f6bcef1874a3fd05b03670271f841f..91c2963c62f79fc9f27ac998ffd346308ceafe15 100644
+--- a/config/common.mk
++++ b/config/common.mk
+@@ -151,12 +151,13 @@ PRODUCT_PACKAGES += \
+     LineageSetupWizard
+ endif
+ 
+-PRODUCT_PACKAGES += \
+-    LineageSettingsProvider \
+-    Updater
++PRODUCT_PACKAGES += LineageSettingsProvider
+ 
++ifneq ($(TARGET_PRODUCT),lineage_senna)
++PRODUCT_PACKAGES += Updater
+ PRODUCT_COPY_FILES += \
+     vendor/lineage/prebuilt/common/etc/init/init.lineage-updater.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/init.lineage-updater.rc
++endif
+ 
+ # Config
+ PRODUCT_PACKAGES += \

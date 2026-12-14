@@ -1,0 +1,555 @@
+diff --git a/ipc/HwBinders/agm_ipc_client/src/agm_client_wrapper.cpp b/ipc/HwBinders/agm_ipc_client/src/agm_client_wrapper.cpp
+index d5f3305180ac6504bde9a1b43983439d1269facc..44dfa3dd65da3e54a0faf3a9800d12d3a8631ba2 100644
+--- a/ipc/HwBinders/agm_ipc_client/src/agm_client_wrapper.cpp
++++ b/ipc/HwBinders/agm_ipc_client/src/agm_client_wrapper.cpp
+@@ -62,6 +62,7 @@
+  */
+ #define LOG_TAG "agm_client_wrapper"
+ 
++#include <android-base/properties.h>
+ #include <cutils/list.h>
+ #include <vendor/qti/hardware/AGMIPC/1.0/IAGMCallback.h>
+ #include <hidl/LegacySupport.h>
+@@ -71,7 +72,10 @@
+ 
+ #include <agm/agm_api.h>
+ #include "AGMCallback.h"
++#include <algorithm>
++#include <chrono>
+ #include <mutex>
++#include <thread>
+ 
+ using android::hardware::Return;
+ using android::hardware::hidl_vec;
+@@ -114,10 +118,29 @@ void server_death_notifier::serviceDied(uint64_t cookie,
+     // leading to a fresh start on both the sides.
+ }
+ 
++static sp<IAGM> findAgmService() {
++    using namespace std::chrono_literals;
++    using Clock = std::chrono::steady_clock;
++    const int timeoutMs = android::base::GetIntProperty("ro.boot.hal_registration_timeout_ms", 0);
++    if (timeoutMs <= 0) {
++        return IAGM::getService();
++    }
++
++    // Calls are serialized by agmclient_init_lock. Give the process one startup
++    // window, then check immediately so repeated requests cannot stall boot.
++    static const auto deadline = Clock::now() + std::chrono::milliseconds(timeoutMs);
++    auto service = IAGM::tryGetService();
++    while (service == nullptr && Clock::now() < deadline) {
++        std::this_thread::sleep_until(std::min(deadline, Clock::now() + 200ms));
++        service = IAGM::tryGetService();
++    }
++    return service;
++}
++
+ android::sp<IAGM> get_agm_server() {
+     pthread_mutex_lock(&agmclient_init_lock);
+     if (agm_client == NULL) {
+-        agm_client = IAGM::getService();
++        agm_client = findAgmService();
+         if (agm_client == nullptr) {
+             ALOGE("AGM service not initialized\n");
+             goto done;
+@@ -139,7 +162,7 @@ int agm_register_service_crash_callback(agm_service_crash_cb cb, uint64_t cookie
+     int ret = 0;
+     pthread_mutex_lock(&agmclient_init_lock);
+     if (agm_client == NULL) {
+-        agm_client = IAGM::getService();
++        agm_client = findAgmService();
+         if (agm_client == nullptr) {
+             ALOGE("AGM service not initialized\n");
+             ret = -ESRCH;
+@@ -155,7 +178,7 @@ int agm_register_service_crash_callback(agm_service_crash_cb cb, uint64_t cookie
+     }
+ done:
+     pthread_mutex_unlock(&agmclient_init_lock);
+-    return 0;
++    return ret;
+ }
+ 
+ int agm_aif_set_media_config(uint32_t audio_intf,
+@@ -163,6 +186,9 @@ int agm_aif_set_media_config(uint32_t audio_intf,
+     ALOGV("%s called audio_intf = %d \n", __func__, audio_intf);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         hidl_vec<AgmMediaConfig> media_config_hidl(1);
+         media_config_hidl.data()->rate = media_config->rate;
+         media_config_hidl.data()->channels = media_config->channels;
+@@ -181,6 +207,9 @@ int agm_session_set_config(uint64_t handle,
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long)handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         hidl_vec<AgmSessionConfig> session_config_hidl(1);
+         memcpy(session_config_hidl.data(),
+                session_config,
+@@ -219,6 +248,9 @@ int agm_aif_set_metadata(uint32_t audio_intf, uint32_t size, uint8_t *metadata){
+     ALOGV("%s called aif = %d, size =%d \n", __func__, audio_intf, size);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         hidl_vec<uint8_t> metadata_hidl;
+         metadata_hidl.resize(size);
+         memcpy(metadata_hidl.data(), metadata, size);
+@@ -235,6 +267,9 @@ int agm_session_set_metadata(uint32_t session_id,
+     ALOGV("%s called sess_id = %d, size = %d\n", __func__, session_id, size);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         hidl_vec<uint8_t> metadata_hidl;
+         metadata_hidl.resize(size);
+         memcpy(metadata_hidl.data(), metadata, size);
+@@ -252,6 +287,9 @@ int agm_session_aif_set_metadata(uint32_t session_id, uint32_t audio_intf,
+                                                  session_id, audio_intf, size);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         hidl_vec<uint8_t> metadata_hidl;
+         metadata_hidl.resize(size);
+         memcpy(metadata_hidl.data(), metadata, size);
+@@ -268,6 +306,9 @@ int agm_session_close(uint64_t handle){
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_session_close(handle);
+     }
+     return -EINVAL;
+@@ -277,6 +318,9 @@ int agm_session_prepare(uint64_t handle){
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_session_prepare(handle);
+     }
+     return -EINVAL;
+@@ -286,6 +330,9 @@ int agm_session_start(uint64_t handle){
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_session_start(handle);
+     }
+     return -EINVAL;
+@@ -295,6 +342,9 @@ int agm_session_stop(uint64_t handle){
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_session_stop(handle);
+     }
+     return -EINVAL;
+@@ -304,6 +354,9 @@ int agm_session_pause(uint64_t handle){
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_session_pause(handle);
+     }
+     return -EINVAL;
+@@ -313,6 +366,9 @@ int agm_session_flush(uint64_t handle){
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_session_flush(handle);
+     }
+     return -EINVAL;
+@@ -323,6 +379,9 @@ int agm_sessionid_flush(uint32_t session_id)
+     ALOGV("%s called with session id = %d", __func__, session_id);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_sessionid_flush(session_id);
+     }
+     return -EINVAL;
+@@ -332,6 +391,9 @@ int agm_session_resume(uint64_t handle){
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_session_resume(handle);
+     }
+     return -EINVAL;
+@@ -341,6 +403,9 @@ int agm_session_suspend(uint64_t handle){
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_session_suspend(handle);
+     }
+     return -EINVAL;
+@@ -352,6 +417,9 @@ int agm_session_open(uint32_t session_id, enum agm_session_mode sess_mode ,
+     int ret = -EINVAL;
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         AgmSessionMode sess_mode_hidl = (AgmSessionMode) sess_mode;
+         auto status = agm_client->ipc_agm_session_open(session_id, sess_mode_hidl,
+                               [&](int32_t _ret, hidl_vec<uint64_t> handle_hidl)
+@@ -373,6 +441,9 @@ int  agm_session_aif_connect(uint32_t session_id,
+            session_id, audio_intf, state ? "true" : "false" );
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_session_aif_connect(session_id,
+                                                        audio_intf,
+                                                        state);
+@@ -384,6 +455,9 @@ int agm_session_read(uint64_t handle, void *buf, size_t *byte_count){
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         if (!handle)
+             return -EINVAL;
+ 
+@@ -409,6 +483,9 @@ int agm_session_write(uint64_t handle, void *buf, size_t *byte_count) {
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         int ret = -EINVAL;
+ 
+         if (!handle)
+@@ -441,6 +518,9 @@ int agm_session_set_loopback(uint32_t capture_session_id,
+            capture_session_id, playback_session_id);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_session_set_loopback(capture_session_id,
+                                                         playback_session_id,
+                                                         state);
+@@ -452,6 +532,9 @@ size_t agm_get_hw_processed_buff_cnt(uint64_t handle, enum direction dir) {
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return 0;
++        }
+         Direction dir_hidl = (Direction) dir;
+         return agm_client->ipc_agm_get_hw_processed_buff_cnt(handle,
+                                                              dir_hidl);
+@@ -465,6 +548,9 @@ int agm_get_aif_info_list(struct aif_info *aif_list, size_t *num_aif_info) {
+         uint32_t num = (uint32_t) *num_aif_info;
+         int ret = -EINVAL;
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         auto status = agm_client->ipc_agm_get_aif_info_list(num,[&](int32_t _ret,
+                                             hidl_vec<AifInfo> aif_list_ret_hidl,
+                                             uint32_t num_aif_info_hidl )
+@@ -498,6 +584,9 @@ int agm_session_aif_get_tag_module_info(uint32_t session_id, uint32_t aif_id,
+     ALOGV("%s : sess_id = %d, aif_id = %d\n", __func__, session_id, aif_id);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         uint32_t size_hidl = (uint32_t) *size;
+         int ret = 0;
+         auto status = agm_client->ipc_agm_session_aif_get_tag_module_info(
+@@ -529,6 +618,9 @@ int agm_session_get_params(uint32_t session_id, void *payload, size_t size)
+     ALOGV("%s : sess_id = %d, size = %zu\n", __func__, session_id, size);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         hidl_vec<uint8_t> buf_hidl;
+         int ret = 0;
+ 
+@@ -555,6 +647,9 @@ int agm_aif_set_params(uint32_t aif_id, void *payload, size_t size)
+     ALOGV("%s : aif_id = %d\n", __func__, aif_id);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+ 
+         uint32_t size_hidl = (uint32_t) size;
+         hidl_vec<uint8_t> payload_hidl;
+@@ -573,6 +668,9 @@ int agm_session_aif_set_params(uint32_t session_id, uint32_t aif_id,
+     ALOGV("%s : sess_id = %d, aif_id = %d\n", __func__, session_id, aif_id);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+ 
+         uint32_t size_hidl = (uint32_t) size;
+         hidl_vec<uint8_t> payload_hidl;
+@@ -592,6 +690,9 @@ int agm_session_set_params(uint32_t session_id, void *payload, size_t size)
+     ALOGV("%s : sess_id = %d, size = %zu\n", __func__, session_id, size);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+ 
+         uint32_t size_hidl = (uint32_t) size;
+         hidl_vec<uint8_t> payload_hidl;
+@@ -610,6 +711,9 @@ int agm_set_params_with_tag(uint32_t session_id, uint32_t aif_id,
+     ALOGV("%s : sess_id = %d, aif_id = %d\n", __func__, session_id, aif_id);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+ 
+         hidl_vec<AgmTagConfig> tag_cfg_hidl(1);
+         tag_cfg_hidl.data()->tag = tag_config->tag;
+@@ -631,6 +735,9 @@ int agm_set_params_with_tag_to_acdb(uint32_t session_id, uint32_t aif_id,
+     ALOGV("%s : sess_id = %d, size = %zu\n", __func__, session_id, size);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+ 
+         uint32_t size_hidl = (uint32_t) size;
+         hidl_vec<uint8_t> payload_hidl;
+@@ -646,6 +753,9 @@ int agm_set_params_to_acdb_tunnel(void *payload, size_t size)
+ {
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+ 
+         uint32_t size_hidl = (uint32_t) size;
+         hidl_vec<uint8_t> payload_hidl;
+@@ -662,6 +772,9 @@ int agm_session_register_for_events(uint32_t session_id,
+     ALOGV("%s : sess_id = %d\n", __func__, session_id);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+ 
+         hidl_vec<AgmEventRegCfg> evt_reg_cfg_hidl(1);
+ 
+@@ -685,6 +798,9 @@ int agm_session_aif_set_cal(uint32_t session_id ,uint32_t aif_id ,
+     ALOGV("%s : sess_id = %d, aif_id = %d\n", __func__, session_id, aif_id);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+ 
+         hidl_vec<AgmCalConfig> cal_cfg_hidl(1);
+         cal_cfg_hidl.data()->num_ckvs = cal_config->num_ckvs;
+@@ -706,6 +822,9 @@ int agm_session_set_ec_ref(uint32_t capture_session_id,
+                                   capture_session_id, aif_id);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_session_set_ec_ref(capture_session_id,
+                                                        aif_id, state);
+     }
+@@ -726,6 +845,9 @@ int agm_session_register_cb(uint32_t session_id, agm_event_cb cb,
+         ClntClbk *cl_clbk_data = NULL;
+         uint64_t cl_clbk_data_add = 0;
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+ #ifndef AGM_HIDL_ENABLED
+         if (!is_cb_registered) {
+             ClbkBinder = new AGMCallback();
+@@ -791,6 +913,9 @@ int agm_session_eos(uint64_t handle)
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         return agm_client->ipc_agm_session_eos(handle);
+     }
+     return -EINVAL;
+@@ -801,6 +926,9 @@ int agm_get_session_time(uint64_t handle, uint64_t *timestamp)
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long) handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         int ret = -EINVAL;
+         auto status = agm_client->ipc_agm_get_session_time(handle,
+                                              [&](int _ret, uint64_t ts)
+@@ -820,6 +948,9 @@ int agm_get_buffer_timestamp(uint32_t session_id, uint64_t *timestamp)
+     int ret = -EINVAL;
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         auto status = agm_client->ipc_agm_get_buffer_timestamp(session_id,
+                                              [&](int _ret, uint64_t ts)
+                                              { ret = _ret;
+@@ -838,6 +969,9 @@ int agm_session_get_buf_info(uint32_t session_id, struct agm_buf_info *buf_info,
+     int ret = -EINVAL;
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         const native_handle *datahandle = nullptr;
+         const native_handle *poshandle = nullptr;
+ 
+@@ -870,6 +1004,9 @@ int agm_set_gapless_session_metadata(uint64_t handle, enum agm_gapless_silence_t
+     ALOGV("%s called with handle = %llx \n", __func__, (unsigned long long)handle);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         AgmGaplessSilenceType type_hidl = (AgmGaplessSilenceType) type;
+         return agm_client->ipc_agm_set_gapless_session_metadata(handle,
+                                                  type_hidl,
+@@ -889,6 +1026,9 @@ int agm_session_set_non_tunnel_mode_config(uint64_t handle,
+ 
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         hidl_vec<AgmSessionConfig> session_config_hidl(1);
+         memcpy(session_config_hidl.data(),
+                session_config,
+@@ -935,6 +1075,9 @@ int agm_session_write_with_metadata(uint64_t handle, struct agm_buff *buf, size_
+     if (!agm_server_died) {
+         ALOGV("%s:%d hndl %llx",__func__, __LINE__, (unsigned long long)handle);
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         hidl_vec<AgmBuff> buf_hidl(1);
+         native_handle_t *allocHidlHandle = nullptr;
+         allocHidlHandle = native_handle_create(1, 1);
+@@ -993,6 +1136,9 @@ int agm_session_read_with_metadata(uint64_t handle, struct agm_buff  *buf, uint3
+ 
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         native_handle_t *allocHidlHandle = nullptr;
+         allocHidlHandle = native_handle_create(1, 1);
+         if (!allocHidlHandle) {
+@@ -1054,6 +1200,9 @@ int agm_aif_group_set_media_config(uint32_t group_id,
+     ALOGV("%s called, group_id = %d \n", __func__, group_id);
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         hidl_vec<AgmGroupMediaConfig> media_config_hidl(1);
+         media_config_hidl.data()->rate = media_config->config.rate;
+         media_config_hidl.data()->channels = media_config->config.channels;
+@@ -1073,6 +1222,9 @@ int agm_get_group_aif_info_list(struct aif_info *aif_list, size_t *num_groups)
+         uint32_t num = (uint32_t) *num_groups;
+         int ret = -EINVAL;
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         auto status = agm_client->ipc_agm_get_group_aif_info_list(num,[&](int32_t _ret,
+                                             hidl_vec<AifInfo> aif_list_ret_hidl,
+                                             uint32_t num_groups_hidl )
+@@ -1106,6 +1258,9 @@ int agm_session_write_datapath_params(uint32_t session_id, struct agm_buff *buf)
+ 
+     if (!agm_server_died) {
+         android::sp<IAGM> agm_client = get_agm_server();
++        if (agm_client == nullptr) {
++            return -ENODEV;
++        }
+         hidl_vec<AgmBuff> buf_hidl(1);
+         AgmBuff *agmBuff = buf_hidl.data();
+         agmBuff->size = buf->size;
+@@ -1131,6 +1286,9 @@ int agm_dump(struct agm_dump_info *dump_info) {
+         return -EINVAL;
+     }
+     android::sp<IAGM> agm_client = get_agm_server();
++    if (agm_client == nullptr) {
++        return -ENODEV;
++    }
+     hidl_vec<AgmDumpInfo> dump_info_hidl;
+     dump_info_hidl.resize(1);
+     memcpy(dump_info_hidl.data(),
+diff --git a/service/src/graph.c b/service/src/graph.c
+index 78b1cc4a9e71a764b6fd60caadeaff79ea13a5b4..9721de258730f4d964d96e8795d42e48ca1106f6 100644
+--- a/service/src/graph.c
++++ b/service/src/graph.c
+@@ -69,6 +69,7 @@
+ #include <dirent.h>
+ #include <dlfcn.h>
+ #include <unistd.h>
++#include <sys/stat.h>
+ #include "gsl_intf.h"
+ #include <agm/graph.h>
+ #include <agm/graph_module.h>
+@@ -346,6 +347,8 @@ int graph_init()
+     const char *delta_file_path;
+     char file_path_extn[FILE_PATH_EXTN_MAX_SIZE] = {0};
+     bool snd_card_found = false;
++    const char *odm_acdb_path = "/odm/etc/acdbdata";
++    struct stat st = {0};
+ 
+ #ifndef ACDB_PATH
+ #  error "Define -DACDB_PATH="PATH" in the makefile to compile"
+@@ -364,6 +367,11 @@ int graph_init()
+         ret = -ENOENT;
+         goto err;
+     }
++
++    if (stat(odm_acdb_path, &st) == 0 && S_ISDIR(st.st_mode)) {
++        snprintf(acdb_path, ACDB_PATH_MAX_LENGTH, "%s", odm_acdb_path);
++    }
++
+     AGM_LOGI("acdb file path: %s\n", acdb_path);
+ 
+     ret = get_acdb_files_from_directory(acdb_path, &acdb_files);

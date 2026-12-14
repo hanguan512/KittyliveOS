@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remote name="gitlab" fetch="https://gitlab.com" />
+
+  <!-- MindTheGapps for Android 17 (LineageOS 24) -->
+  <project path="vendor/gapps"
+           name="MindTheGapps/vendor_gapps"
+           remote="gitlab"
+           revision="cinnamonbun" />
+</manifest>

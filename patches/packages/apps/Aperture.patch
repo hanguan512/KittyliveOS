@@ -1,0 +1,84 @@
+diff --git a/app/Android.bp b/app/Android.bp
+index b24f01446ae106922849175420bb0e5464605f1b..31f469d130bda5a6778e38ee9732f92b51d0f3d5 100644
+--- a/app/Android.bp
++++ b/app/Android.bp
+@@ -87,3 +87,5 @@ prebuilt_etc {
+     src: "preinstalled-packages-org.lineageos.aperture.xml",
+     filename_from_src: true,
+ }
++
++// KittyOS launcher icon resources.
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 639a85ec314c9b80a232b9bead03efc0bb4a5224..62b9139575128a30e254e1dfe6336547c619f3dd 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -36,7 +36,8 @@
+     <application
+         android:name=".ApertureApplication"
+         android:enableOnBackInvokedCallback="true"
+-        android:icon="@mipmap/ic_launcher"
++        android:icon="@mipmap/kitty_camera"
++        android:roundIcon="@mipmap/kitty_camera"
+         android:label="@string/app_name"
+         android:supportsRtl="true"
+         android:theme="@style/Theme.Aperture"
+diff --git a/app/src/main/res/drawable/kitty_camera_foreground.xml b/app/src/main/res/drawable/kitty_camera_foreground.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..02c614fa1f9f0db39cae9b99e769f92f7faefd0b
+--- /dev/null
++++ b/app/src/main/res/drawable/kitty_camera_foreground.xml
+@@ -0,0 +1,11 @@
++<?xml version='1.0' encoding='utf-8'?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
++    <group android:scaleX="0.132" android:scaleY="0.132" android:translateX="-182.016" android:translateY="6.876">
++        <path android:pathData="M1606,276 C1606,263 1611,256 1622,249 C1641,238 1670,229 1695,225 C1729,221 1763,220 1798,220 L1805,200 C1809,189 1818,186 1841,186 C1862,186 1883,187 1889,198 L1898,227 C1923,234 1949,242 1963,254 C1970,260 1973,266 1973,277 L1972,448 C1972,459 1967,468 1957,475 C1931,494 1899,504 1866,506 L1720,506 C1678,506 1643,493 1618,472 C1609,464 1606,456 1606,445Z" android:fillColor="#D7B3D3" />
++        <path android:pathData="M1606,276 C1606,263 1611,256 1622,249 C1641,238 1670,229 1695,225 L1695,504 C1664,500 1637,488 1618,472 C1609,464 1606,456 1606,445Z" android:fillColor="#EFDDEE" />
++        <path android:pathData="M1606,276 C1606,263 1611,256 1622,249 C1641,238 1670,229 1695,225 C1729,221 1763,220 1798,220 L1805,200 C1809,189 1818,186 1841,186 C1862,186 1883,187 1889,198 L1898,227 C1923,234 1949,242 1963,254 C1970,260 1973,266 1973,277 L1972,448 C1972,459 1967,468 1957,475 C1931,494 1899,504 1866,506 L1720,506 C1678,506 1643,493 1618,472 C1609,464 1606,456 1606,445Z" android:fillColor="#00000000" android:strokeColor="#B97CA4" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" />
++        <path android:pathData="M1705,367a122,122 0,1 0 244,0a122,122 0,1 0 -244,0Z" android:fillColor="#EFDDEE" />
++        <path android:pathData="M1730.5,367a96.5,96.5 0,1 0 193.0,0a96.5,96.5 0,1 0 -193.0,0Z" android:fillColor="#BE84AB" />
++        <path android:pathData="M1638.5,286.5a16,16 0,1 0 32,0a16,16 0,1 0 -32,0Z" android:fillColor="#B97CA4" />
++    </group>
++</vector>
+\ No newline at end of file
+diff --git a/app/src/main/res/mipmap-anydpi-v26/kitty_camera.xml b/app/src/main/res/mipmap-anydpi-v26/kitty_camera.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..356cb702316bc618886202b0c0f0895964ac1f6d
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi-v26/kitty_camera.xml
+@@ -0,0 +1,5 @@
++<?xml version='1.0' encoding='utf-8'?>
++<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
++    <background android:drawable="@color/kitty_camera_background" />
++    <foreground android:drawable="@drawable/kitty_camera_foreground" />
++</adaptive-icon>
+\ No newline at end of file
+diff --git a/app/src/main/res/mipmap-anydpi/kitty_camera.xml b/app/src/main/res/mipmap-anydpi/kitty_camera.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..51b1f747d3c8463e702d0ad094279064cc02df5f
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/kitty_camera.xml
+@@ -0,0 +1,12 @@
++<?xml version='1.0' encoding='utf-8'?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="108" android:viewportHeight="108">
++    <path android:pathData="M4,54a50,50 0,1 0 100,0a50,50 0,1 0 -100,0Z" android:fillColor="#F8F3F8" />
++    <group android:scaleX="0.184" android:scaleY="0.184" android:translateX="-274.992" android:translateY="-11.688">
++        <path android:pathData="M1606,276 C1606,263 1611,256 1622,249 C1641,238 1670,229 1695,225 C1729,221 1763,220 1798,220 L1805,200 C1809,189 1818,186 1841,186 C1862,186 1883,187 1889,198 L1898,227 C1923,234 1949,242 1963,254 C1970,260 1973,266 1973,277 L1972,448 C1972,459 1967,468 1957,475 C1931,494 1899,504 1866,506 L1720,506 C1678,506 1643,493 1618,472 C1609,464 1606,456 1606,445Z" android:fillColor="#D7B3D3" />
++        <path android:pathData="M1606,276 C1606,263 1611,256 1622,249 C1641,238 1670,229 1695,225 L1695,504 C1664,500 1637,488 1618,472 C1609,464 1606,456 1606,445Z" android:fillColor="#EFDDEE" />
++        <path android:pathData="M1606,276 C1606,263 1611,256 1622,249 C1641,238 1670,229 1695,225 C1729,221 1763,220 1798,220 L1805,200 C1809,189 1818,186 1841,186 C1862,186 1883,187 1889,198 L1898,227 C1923,234 1949,242 1963,254 C1970,260 1973,266 1973,277 L1972,448 C1972,459 1967,468 1957,475 C1931,494 1899,504 1866,506 L1720,506 C1678,506 1643,493 1618,472 C1609,464 1606,456 1606,445Z" android:fillColor="#00000000" android:strokeColor="#B97CA4" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" />
++        <path android:pathData="M1705,367a122,122 0,1 0 244,0a122,122 0,1 0 -244,0Z" android:fillColor="#EFDDEE" />
++        <path android:pathData="M1730.5,367a96.5,96.5 0,1 0 193.0,0a96.5,96.5 0,1 0 -193.0,0Z" android:fillColor="#BE84AB" />
++        <path android:pathData="M1638.5,286.5a16,16 0,1 0 32,0a16,16 0,1 0 -32,0Z" android:fillColor="#B97CA4" />
++    </group>
++</vector>
+\ No newline at end of file
+diff --git a/app/src/main/res/values/kitty_camera_colors.xml b/app/src/main/res/values/kitty_camera_colors.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..7a4d3f2f3e064193f5e80e3048c71268754e7039
+--- /dev/null
++++ b/app/src/main/res/values/kitty_camera_colors.xml
+@@ -0,0 +1,4 @@
++<?xml version='1.0' encoding='utf-8'?>
++<resources>
++    <color name="kitty_camera_background">#F8F3F8</color>
++</resources>
+\ No newline at end of file

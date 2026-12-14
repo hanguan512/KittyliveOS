@@ -1,0 +1,12 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// FlClash is intentionally not built as a system app.
+//
+// The APK is copied to /product/etc/flclash/FlClash.apk.bin and installed as a
+// regular user app on first boot by init.flclash.rc. The .bin suffix keeps the
+// build system from treating it as a prebuilt system APK; the installer copies
+// it to a temporary .apk and uses PackageManager, so it lands in /data/app and
+// stays removable and updatable like an app the user installed manually.

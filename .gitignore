@@ -1,0 +1,7 @@
+/out/
+/.repo/
+/vendor/gapps/
+/vendor/realme/
+/vendor/oneplus/
+*.zip
+!/device/realme/senna/bootanimation/bootanimation.zip

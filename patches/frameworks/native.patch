@@ -1,0 +1,143 @@
+diff --git a/services/sensorservice/AidlSensorHalWrapper.cpp b/services/sensorservice/AidlSensorHalWrapper.cpp
+index 9c54cb9386a1dd2c1728e3e40d8a42efdd376a08..ac6109d051b1463f590600a83be0a3ee778829d7 100644
+--- a/services/sensorservice/AidlSensorHalWrapper.cpp
++++ b/services/sensorservice/AidlSensorHalWrapper.cpp
+@@ -23,8 +23,13 @@
+ #include <aidl/sensors/convert.h>
+ #include <aidlcommonsupport/NativeHandle.h>
+ #include <android-base/logging.h>
++#include <android-base/properties.h>
+ #include <android/binder_manager.h>
+ 
++#include <algorithm>
++#include <chrono>
++#include <thread>
++
+ using ::aidl::android::hardware::sensors::AdditionalInfo;
+ using ::aidl::android::hardware::sensors::DynamicSensorInfo;
+ using ::aidl::android::hardware::sensors::Event;
+@@ -45,6 +50,20 @@ namespace android {
+ 
+ namespace {
+ 
++ndk::SpAIBinder waitForSensorHal(const char* serviceName, int timeoutMs) {
++    using namespace std::chrono_literals;
++    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
++    // The device opts in when its sensors HAL is started eagerly by init.
++    for (;;) {
++        ndk::SpAIBinder binder(AServiceManager_checkService(serviceName));
++        if (binder.get() != nullptr || std::chrono::steady_clock::now() >= deadline) {
++            return binder;
++        }
++        std::this_thread::sleep_until(
++                std::min(deadline, std::chrono::steady_clock::now() + 100ms));
++    }
++}
++
+ void serviceDied(void *cookie) {
+     ALOGW("Sensors HAL died, attempting to reconnect.");
+     ((AidlSensorHalWrapper *)cookie)->prepareForReconnect();
+@@ -112,22 +131,26 @@ bool AidlSensorHalWrapper::connect(SensorDeviceCallback *callback) {
+             AIBinder_unlinkToDeath(mSensors->asBinder().get(), mDeathRecipient.get(), this);
+         }
+ 
+-        constexpr int kMaxRetry = 20;
+-        for (int i = 0; i < kMaxRetry; ++i) {
+-            ndk::SpAIBinder binder(AServiceManager_waitForService(aidlServiceName.c_str()));
+-            if (binder.get() != nullptr) {
++        const int timeoutMs = base::GetIntProperty("ro.boot.hal_registration_timeout_ms", 0);
++        if (timeoutMs > 0 && !mReconnecting) {
++            mSensors = ISensors::fromBinder(waitForSensorHal(aidlServiceName.c_str(), timeoutMs));
++            if (mSensors == nullptr) {
++                ALOGE("%s did not register within %d ms; starting without the sensors HAL",
++                      aidlServiceName.c_str(), timeoutMs);
++                return false;
++            }
++        } else {
++            constexpr int kMaxRetry = 20;
++            for (int i = 0; i < kMaxRetry && mSensors == nullptr; ++i) {
++                ndk::SpAIBinder binder(AServiceManager_waitForService(aidlServiceName.c_str()));
+                 mSensors = ISensors::fromBinder(binder);
+-                if (mSensors != nullptr) {
+-                    break;
+-                }
++                ALOGW_IF(mSensors == nullptr, "Failed to get ISensors, retry counter: %d", i);
+             }
+-            ALOGW("Failed to get ISensors, retry counter: %d", i);
++            LOG_ALWAYS_FATAL_IF(mSensors == nullptr,
++                                "Could not connect to declared sensors AIDL HAL after %d retries",
++                                kMaxRetry);
+         }
+ 
+-        LOG_ALWAYS_FATAL_IF(mSensors == nullptr,
+-                            "Could not connect to declared sensors AIDL HAL after %d retries",
+-                            kMaxRetry);
+-
+         mEventQueue = std::make_unique<
+                 AidlMessageQueue<Event, SynchronizedReadWrite>>(MAX_RECEIVE_BUFFER_EVENT_COUNT,
+                                                                 /*configureEventFlagWord=*/
+diff --git a/services/sensorservice/SensorDevice.h b/services/sensorservice/SensorDevice.h
+index f74b4762e059cfd2362365947cdbc91bc9f1f74e..ac3d2dcb105c731b2145b56abde1619190070b24 100644
+--- a/services/sensorservice/SensorDevice.h
++++ b/services/sensorservice/SensorDevice.h
+@@ -241,7 +241,7 @@ private:
+ 
+     float getResolutionForSensor(int sensorHandle);
+ 
+-    bool mIsDirectReportSupported;
++    bool mIsDirectReportSupported = false;
+ 
+     std::mutex mHalBypassLock;
+     std::condition_variable mHalBypassCV;
+diff --git a/services/sensorservice/SensorService.cpp b/services/sensorservice/SensorService.cpp
+index 912d5cb1dc0164faf9d7ff319a3a4be26af64828..17a6534502f5849593395eac6c840ae75b489dba 100644
+--- a/services/sensorservice/SensorService.cpp
++++ b/services/sensorservice/SensorService.cpp
+@@ -478,11 +478,8 @@ void SensorService::onFirstRef() {
+             const size_t minBufferSize = SensorEventQueue::MAX_RECEIVE_BUFFER_EVENT_COUNT;
+             mSensorEventBuffer = new sensors_event_t[minBufferSize];
+             mSensorEventScratch = new sensors_event_t[minBufferSize];
+-            mRuntimeSensorEventBuffer = nullptr;
+             mMapFlushEventsToConnections = new wp<const SensorEventConnection> [minBufferSize];
+-            mCurrentOperatingMode = NORMAL;
+ 
+-            mNextSensorRegIndex = 0;
+             for (int i = 0; i < SENSOR_REGISTRATIONS_BUF_SIZE; ++i) {
+                 mLastNSensorRegistrations.push();
+             }
+diff --git a/services/sensorservice/SensorService.h b/services/sensorservice/SensorService.h
+index 1438853f1d34ce6ef71750b0edf2d24cc8c3afe7..9f04b344c80ff67925b18b967f80cbce9d65ab55 100644
+--- a/services/sensorservice/SensorService.h
++++ b/services/sensorservice/SensorService.h
+@@ -660,7 +660,9 @@ private:
+     std::unordered_set<int> mActiveVirtualSensors;
+     SensorConnectionHolder mConnectionHolder;
+     bool mWakeLockAcquired;
+-    sensors_event_t *mSensorEventBuffer, *mSensorEventScratch, *mRuntimeSensorEventBuffer;
++    sensors_event_t* mSensorEventBuffer = nullptr;
++    sensors_event_t* mSensorEventScratch = nullptr;
++    sensors_event_t* mRuntimeSensorEventBuffer = nullptr;
+ 
+     // List of death receipients to clean up dead client listeners
+     mutable Mutex mBinderStateRecipientsLock;
+@@ -670,9 +672,9 @@ private:
+ 
+     // WARNING: these SensorEventConnection instances must not be promoted to sp, except via
+     // modification to add support for them in ConnectionSafeAutolock
+-    wp<const SensorEventConnection> * mMapFlushEventsToConnections;
++    wp<const SensorEventConnection>* mMapFlushEventsToConnections = nullptr;
+     std::unordered_map<int, SensorServiceUtil::RecentEventLogger*> mRecentEvent;
+-    Mode mCurrentOperatingMode;
++    Mode mCurrentOperatingMode = NORMAL;
+     std::queue<sensors_event_t> mRuntimeSensorEventQueue;
+     std::unordered_map</*deviceId*/int, sp<RuntimeSensorCallback>> mRuntimeSensorCallbacks;
+ 
+@@ -686,7 +688,7 @@ private:
+     // sensors.
+     String8 mAllowListedPackage;
+ 
+-    int mNextSensorRegIndex;
++    int mNextSensorRegIndex = 0;
+     Vector<SensorRegistrationInfo> mLastNSensorRegistrations;
+ 
+     sp<UidPolicy> mUidPolicy;

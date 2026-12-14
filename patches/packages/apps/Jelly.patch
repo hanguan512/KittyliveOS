@@ -1,0 +1,76 @@
+diff --git a/app/Android.bp b/app/Android.bp
+index 1500f12d32f727cb49804c22c2b656b959673d8a..c531b3f5206f554c86e37de092aa663f2c39016b 100644
+--- a/app/Android.bp
++++ b/app/Android.bp
+@@ -78,3 +78,5 @@ prebuilt_etc {
+     src: "preinstalled-packages-org.lineageos.jelly.xml",
+     filename_from_src: true,
+ }
++
++// KittyOS launcher icon resources.
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 39555d2e27fca0cbc987b4d0a342bbf32e3699c6..1db7f83da9ad21a5d385165f055614e5f0444d0a 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -30,7 +30,8 @@
+     <application
+         android:allowBackup="true"
+         android:appCategory="productivity"
+-        android:icon="@mipmap/ic_launcher"
++        android:icon="@mipmap/kitty_browser"
++        android:roundIcon="@mipmap/kitty_browser"
+         android:label="@string/app_name"
+         android:name=".JellyApplication"
+         android:networkSecurityConfig="@xml/network_security_config"
+diff --git a/app/src/main/res/drawable/kitty_browser_foreground.xml b/app/src/main/res/drawable/kitty_browser_foreground.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..4654a800150bb3487cdab346c4b0d23c1e36ead0
+--- /dev/null
++++ b/app/src/main/res/drawable/kitty_browser_foreground.xml
+@@ -0,0 +1,7 @@
++<?xml version='1.0' encoding='utf-8'?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
++    <group android:scaleX="0.132" android:scaleY="0.132" android:translateX="-88.56" android:translateY="6.876">
++        <path android:pathData="M877.5,355a202.5,202.5 0,1 0 405.0,0a202.5,202.5 0,1 0 -405.0,0Z" android:fillColor="#00000000" android:strokeColor="#CF99BE" android:strokeWidth="32.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
++        <path android:pathData="M891,308 C909,338 937,340 966,332 C1013,321 1034,287 1061,275 C1089,262 1118,271 1138,288 C1158,306 1173,325 1194,336 C1225,350 1251,342 1269,322 L1273,383 C1258,407 1236,418 1206,414 C1178,412 1151,400 1130,381 C1115,367 1102,358 1085,358 C1065,358 1054,369 1036,381 C1015,395 989,404 957,404 C922,404 902,396 889,375Z" android:fillColor="#CA90B7" />
++    </group>
++</vector>
+\ No newline at end of file
+diff --git a/app/src/main/res/mipmap-anydpi-v26/kitty_browser.xml b/app/src/main/res/mipmap-anydpi-v26/kitty_browser.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..c0851fa85df3ce412567a422604ce1e3b91ca5c4
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi-v26/kitty_browser.xml
+@@ -0,0 +1,5 @@
++<?xml version='1.0' encoding='utf-8'?>
++<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
++    <background android:drawable="@color/kitty_browser_background" />
++    <foreground android:drawable="@drawable/kitty_browser_foreground" />
++</adaptive-icon>
+\ No newline at end of file
+diff --git a/app/src/main/res/mipmap-anydpi/kitty_browser.xml b/app/src/main/res/mipmap-anydpi/kitty_browser.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..93a9cab6757e0b63a2fa13026c235e5eb37b4135
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/kitty_browser.xml
+@@ -0,0 +1,8 @@
++<?xml version='1.0' encoding='utf-8'?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="108" android:viewportHeight="108">
++    <path android:pathData="M4,54a50,50 0,1 0 100,0a50,50 0,1 0 -100,0Z" android:fillColor="#F4E7F4" />
++    <group android:scaleX="0.184" android:scaleY="0.184" android:translateX="-144.72" android:translateY="-11.688">
++        <path android:pathData="M877.5,355a202.5,202.5 0,1 0 405.0,0a202.5,202.5 0,1 0 -405.0,0Z" android:fillColor="#00000000" android:strokeColor="#CF99BE" android:strokeWidth="32.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
++        <path android:pathData="M891,308 C909,338 937,340 966,332 C1013,321 1034,287 1061,275 C1089,262 1118,271 1138,288 C1158,306 1173,325 1194,336 C1225,350 1251,342 1269,322 L1273,383 C1258,407 1236,418 1206,414 C1178,412 1151,400 1130,381 C1115,367 1102,358 1085,358 C1065,358 1054,369 1036,381 C1015,395 989,404 957,404 C922,404 902,396 889,375Z" android:fillColor="#CA90B7" />
++    </group>
++</vector>
+\ No newline at end of file
+diff --git a/app/src/main/res/values/kitty_browser_colors.xml b/app/src/main/res/values/kitty_browser_colors.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba68f17649b01e5f2c8e0bf1ff1a71826db977c7
+--- /dev/null
++++ b/app/src/main/res/values/kitty_browser_colors.xml
+@@ -0,0 +1,4 @@
++<?xml version='1.0' encoding='utf-8'?>
++<resources>
++    <color name="kitty_browser_background">#F4E7F4</color>
++</resources>
+\ No newline at end of file

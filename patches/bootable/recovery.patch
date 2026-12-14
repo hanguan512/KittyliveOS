@@ -1,0 +1,21 @@
+diff --git a/recovery_ui/screen_ui.cpp b/recovery_ui/screen_ui.cpp
+index 0dcc4c6dde9f9fb3f217d8786bc7e20b0812ee75..3502bddbb98bacd2df1335ebc63914ca7543f3e2 100644
+--- a/recovery_ui/screen_ui.cpp
++++ b/recovery_ui/screen_ui.cpp
+@@ -849,7 +849,15 @@ void ScreenRecoveryUI::draw_menu_and_text_buffer_locked(
+     auto logo_width = gr_get_width(logo.get());
+     auto logo_height = gr_get_height(logo.get());
+     auto centered_x = ScreenWidth() / 2 - logo_width / 2;
+-    DrawSurface(logo.get(), 0, 0, logo_width, logo_height, centered_x, y);
++    if (fastbootd_logo_enabled_) {
++      DrawSurface(logo.get(), 0, 0, logo_width, logo_height, centered_x, y);
++    } else {
++      const std::string title = "kittyliveOS Recovery";
++      const int title_width = static_cast<int>(title.size()) * char_width_;
++      SetColor(UIElement::INFO);
++      DrawTextLine((ScreenWidth() - title_width) / 2, y + (logo_height - char_height_) / 2,
++                   title, true);
++    }
+     y += logo_height;
+ 
+     if (!menu_->IsMain()) {

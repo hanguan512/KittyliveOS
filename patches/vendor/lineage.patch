@@ -1,5 +1,5 @@
 diff --git a/build/tasks/bacon.mk b/build/tasks/bacon.mk
-index 272a4b8efa60ff2f6c3f935bb6567b79df77782d..5b86551588d3a2a8692465cf21f6352aa7d49fbd 100644
+index 272a4b8..5b86551 100644
 --- a/build/tasks/bacon.mk
 +++ b/build/tasks/bacon.mk
 @@ -16,7 +16,11 @@
@@ -15,7 +15,7 @@ index 272a4b8efa60ff2f6c3f935bb6567b79df77782d..5b86551588d3a2a8692465cf21f6352a
  SHA256 := prebuilts/build-tools/path/$(HOST_PREBUILT_TAG)/sha256sum
  
 diff --git a/config/common.mk b/config/common.mk
-index c3a9eedfd7f6bcef1874a3fd05b03670271f841f..91c2963c62f79fc9f27ac998ffd346308ceafe15 100644
+index c3a9eed..03b0b5d 100644
 --- a/config/common.mk
 +++ b/config/common.mk
 @@ -151,12 +151,13 @@ PRODUCT_PACKAGES += \
@@ -34,4 +34,34 @@ index c3a9eedfd7f6bcef1874a3fd05b03670271f841f..91c2963c62f79fc9f27ac998ffd34630
 +endif
  
  # Config
+ PRODUCT_PACKAGES += \
+@@ -218,10 +219,6 @@ PRODUCT_PACKAGES += \
+ PRODUCT_COPY_FILES += \
+     vendor/lineage/prebuilt/common/etc/init/init.openssh.rc:$(TARGET_COPY_OUT_PRODUCT)/etc/init/init.openssh.rc
+ 
+-# OverlayFS
+-PRODUCT_PACKAGES_DEBUG += \
+-    disable-overlays
+-
+ # rsync
+ PRODUCT_PACKAGES += \
+     rsync
+@@ -230,18 +227,7 @@ PRODUCT_PACKAGES += \
+ PRODUCT_PRODUCT_PROPERTIES += \
+     ro.storage_manager.enabled=true
+ 
+-# These packages are excluded from user builds
+-PRODUCT_PACKAGES_DEBUG += \
+-    procmem
+-
+-ifneq ($(TARGET_BUILD_VARIANT),user)
+-PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += \
+-    system/bin/procmem
+-endif
+-
+ # Root
+-PRODUCT_PACKAGES += \
+-    adb_root
+ ifneq ($(TARGET_BUILD_VARIANT),user)
+ ifeq ($(WITH_SU),true)
  PRODUCT_PACKAGES += \

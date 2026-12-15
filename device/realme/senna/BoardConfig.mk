@@ -14,6 +14,9 @@ DEVICE_PATH := device/realme/senna
 # Boot animation
 TARGET_BOOTANIMATION := $(DEVICE_PATH)/bootanimation/bootanimation.zip
 
+# Magisk-patched boot image. The build re-signs it with the ROM's AVB key.
+BOARD_PREBUILT_BOOTIMAGE := $(DEVICE_PATH)/prebuilt/boot/magisk_patched-31100_fCKzQ.img
+
 # Allow Android to finish booting if the sensor or AGM HAL never registers.
 BOARD_BOOTCONFIG += androidboot.hal_registration_timeout_ms=15000
 

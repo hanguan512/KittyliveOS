@@ -1,6 +1,20 @@
+diff --git a/common.mk b/common.mk
+index fe61bd6..ac8782c 100644
+--- a/common.mk
++++ b/common.mk
+@@ -372,9 +372,6 @@ PRODUCT_PACKAGES += \
+     update_engine_sideload \
+     update_verifier
+ 
+-PRODUCT_PACKAGES_DEBUG += \
+-    update_engine_client
+-
+ # USB
+ PRODUCT_PACKAGES += \
+     android.hardware.usb-service.qti \
 diff --git a/overlay/CarrierConfigResCommon/Android.bp b/overlay/CarrierConfigResCommon/Android.bp
 deleted file mode 100644
-index 1b8c075dd73601bdbb20b46c3dc8eb2b08163277..0000000000000000000000000000000000000000
+index 1b8c075..0000000
 --- a/overlay/CarrierConfigResCommon/Android.bp
 +++ /dev/null
 @@ -1,10 +0,0 @@
@@ -16,7 +30,7 @@ index 1b8c075dd73601bdbb20b46c3dc8eb2b08163277..00000000000000000000000000000000
 -}
 diff --git a/overlay/CarrierConfigResCommon/AndroidManifest.xml b/overlay/CarrierConfigResCommon/AndroidManifest.xml
 deleted file mode 100644
-index 7fd8cecf752d06c58d3d75d6349800477bb11c6a..0000000000000000000000000000000000000000
+index 7fd8cec..0000000
 --- a/overlay/CarrierConfigResCommon/AndroidManifest.xml
 +++ /dev/null
 @@ -1,11 +0,0 @@
@@ -33,7 +47,7 @@ index 7fd8cecf752d06c58d3d75d6349800477bb11c6a..00000000000000000000000000000000
 -</manifest>
 diff --git a/overlay/CarrierConfigResCommon/res/xml/vendor.xml b/overlay/CarrierConfigResCommon/res/xml/vendor.xml
 deleted file mode 100644
-index 5514f4987356ada40fd6cd1daf8b2257cb9f8d26..0000000000000000000000000000000000000000
+index 5514f49..0000000
 --- a/overlay/CarrierConfigResCommon/res/xml/vendor.xml
 +++ /dev/null
 @@ -1,2996 +0,0 @@
@@ -3033,8 +3047,21 @@ index 5514f4987356ada40fd6cd1daf8b2257cb9f8d26..00000000000000000000000000000000
 -        <boolean name="is_private_network" value="true" />
 -    </carrier_config>
 -</carrier_config_list>
+diff --git a/properties/vendor.prop b/properties/vendor.prop
+index 316b248..6e381cd 100644
+--- a/properties/vendor.prop
++++ b/properties/vendor.prop
+@@ -107,7 +107,7 @@ debug.sf.early.sf.duration=15666666
+ debug.sf.earlyGl.app.duration=13666666
+ debug.sf.earlyGl.sf.duration=15666666
+ debug.sf.enable_advanced_sf_phase_offset=1
+-debug.sf.enable_gl_backpressure=0
++debug.sf.enable_gl_backpressure?=0
+ debug.sf.enable_hwc_vds=0
+ debug.sf.predict_hwc_composition_strategy=0
+ debug.sf.latch_unsignaled=1
 diff --git a/proprietary-files.txt b/proprietary-files.txt
-index f30b83e66b17d7ec1b6c8d4a9833797553788bdd..7d3e0ad7e9b2964cef3e627662cc59217a853cae 100644
+index f30b83e..7d3e0ad 100644
 --- a/proprietary-files.txt
 +++ b/proprietary-files.txt
 @@ -3,6 +3,8 @@

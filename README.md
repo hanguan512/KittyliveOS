@@ -71,8 +71,12 @@ cd /path/to/lineage
 脚本会执行：
 
 ```bash
+export RELEASE_TYPE=RELEASE
+export BUILD_USERNAME=kittyliveos
+export BUILD_HOSTNAME=kittyliveos
+export BUILD_NUMBER=$(date -u +%Y%m%d)
 source build/envsetup.sh
-lunch lineage_senna-cp2a-userdebug
+lunch lineage_senna-cp2a-user
 export MALLOC_ARENA_MAX=2
 export SOONG_NINJA=siso
 m -j4 bootimage
@@ -90,8 +94,18 @@ systemd-run --scope \
 输出：
 
 ```text
-out/target/product/senna/kittyliveOS-24.0-YYYYMMDD-UNOFFICIAL-senna.zip
+out/target/product/senna/kittyliveOS-24.0-YYYYMMDD-RELEASE-senna.zip
 ```
+
+### Release 签名密钥
+
+release 构建使用 `vendor/lineage-priv/keys` 下的签名密钥（由
+`lineage/scripts/lineage-priv-template/keys.sh` 生成），构建时自动生效，
+APK、APEX 和 OTA 包都会使用这套密钥签名，`ro.build.tags` 为 `release-keys`。
+
+请妥善备份 `vendor/lineage-priv/keys`，不要提交到公开仓库（目录内含未加密私钥）。
+如果设备之前刷的是 test-keys 构建，换用新密钥后不能直接增量 OTA 升级，
+需要先清数据（或使用 LineageOS 的 key migration 脚本）再刷入新包。
 
 ## FlClash
 

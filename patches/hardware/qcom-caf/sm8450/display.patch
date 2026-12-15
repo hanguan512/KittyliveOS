@@ -1,0 +1,285 @@
+diff --git a/Android.bp b/Android.bp
+index 18cdebd..d3871d8 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -8,6 +8,7 @@ soong_config_module_type {
+         "llvmsa",
+         "gralloc4",
+         "udfps",
++        "oplus_udfps",
+         "default",
+         "var3",
+     ],
+@@ -16,6 +17,7 @@ soong_config_module_type {
+         "enabled",
+         "srcs",
+         "header_libs",
++        "include_dirs",
+     ],
+ }
+ 
+@@ -101,6 +103,13 @@ qtidisplay_cc_defaults {
+         udfps: {
+             cflags: ["-DUDFPS_ZPOS"],
+         },
++        oplus_udfps: {
++            cflags: [
++                "-DCONNECTOR_PROP_UDFPS",
++                "-DOPLUS_FINGERPRINT_MASK",
++            ],
++            include_dirs: ["frameworks/native/services/surfaceflinger/CompositionEngine/include/compositionengine"],
++        },
+         var3 : {
+             enabled: false,
+             conditions_default: {
+diff --git a/composer/hwc_display.cpp b/composer/hwc_display.cpp
+index 48138c6..60c6e22 100644
+--- a/composer/hwc_display.cpp
++++ b/composer/hwc_display.cpp
+@@ -53,6 +53,10 @@
+ #include "hwc_tonemapper.h"
+ #include "hwc_session.h"
+ 
++#ifdef OPLUS_FINGERPRINT_MASK
++#include <UdfpsExtension.h>
++#endif
++
+ #ifdef QTI_BSP
+ #include <hardware/display_defs.h>
+ #endif
+@@ -61,6 +65,10 @@
+ 
+ namespace sdm {
+ 
++#ifdef OPLUS_FINGERPRINT_MASK
++static constexpr char kUdfpsTouchedLayerName[] = "SurfaceView[UdfpsControllerOverlay]";
++#endif
++
+ bool HWCDisplay::mmrm_restricted_ = false;
+ uint32_t HWCDisplay::throttling_refresh_rate_ = 60;
+ CwbState HWCDisplay::cwb_state_ = {};
+@@ -822,6 +830,13 @@ void HWCDisplay::BuildLayerStack() {
+ 
+     layer->layer_id = hwc_layer->GetId();
+     layer->layer_name = hwc_layer->GetName();
++#ifdef OPLUS_FINGERPRINT_MASK
++    // Keep the UDFPS state even if its layers are composited into the client target.
++    layer_stack_.flags.udfps_dim_present |=
++        layer->layer_name.find(UDFPS_DIM_LAYER_NAME) != std::string::npos;
++    layer_stack_.flags.udfps_pressed_present |=
++        layer->layer_name.find(kUdfpsTouchedLayerName) != std::string::npos;
++#endif
+     layer->geometry_changes = hwc_layer->GetGeometryChanges();
+     layer_stack_.layers.push_back(layer);
+   }
+diff --git a/libdrmutils/drm_interface.h b/libdrmutils/drm_interface.h
+index 8814e6b..0ffb8e7 100644
+--- a/libdrmutils/drm_interface.h
++++ b/libdrmutils/drm_interface.h
+@@ -505,6 +505,12 @@ enum struct DRMOps {
+    * Arg: drmModeAtomicReq - Atomic request
+    */
+   RESET_PANEL_FEATURES,
++  /*
++   * Op: Sets the fingerprint layer mask on this connector.
++   * Arg: uint32_t - Fingerprint layer mask
++   *      bool * - Whether the mask was added to the atomic request
++   */
++  CONNECTOR_SET_FINGERPRINT_MASK,
+ };
+ 
+ enum struct DRMRotation {
+diff --git a/sde-drm/drm_atomic_req.cpp b/sde-drm/drm_atomic_req.cpp
+index cdf77c1..fceb750 100644
+--- a/sde-drm/drm_atomic_req.cpp
++++ b/sde-drm/drm_atomic_req.cpp
+@@ -130,6 +130,9 @@ int DRMAtomicReq::Perform(DRMOps opcode, uint32_t obj_id, ...) {
+     case DRMOps::CONNECTOR_SET_COLORSPACE:
+     case DRMOps::CONNECTOR_SET_PANEL_MODE: 
+     case DRMOps::CONNECTOR_SET_DYN_BIT_CLK:
++#ifdef CONNECTOR_PROP_UDFPS
++    case DRMOps::CONNECTOR_SET_FINGERPRINT_MASK:
++#endif
+     case DRMOps::CONNECTOR_SET_DSC_MODE: {
+       drm_mgr_->GetConnectorMgr()->Perform(opcode, obj_id, drm_atomic_req_, args);
+     } break;
+diff --git a/sde-drm/drm_connector.cpp b/sde-drm/drm_connector.cpp
+index ba29c81..9e8601f 100644
+--- a/sde-drm/drm_connector.cpp
++++ b/sde-drm/drm_connector.cpp
+@@ -1277,6 +1277,23 @@ void DRMConnector::Perform(DRMOps code, drmModeAtomicReq *req, va_list args) {
+       }
+     } break;
+ 
++#ifdef CONNECTOR_PROP_UDFPS
++    case DRMOps::CONNECTOR_SET_FINGERPRINT_MASK: {
++      if (!prop_mgr_.IsPropertyAvailable(DRMProperty::FINGERPRINT_MASK)) {
++        return;
++      }
++      uint32_t mask = va_arg(args, uint32_t);
++      bool *queued = va_arg(args, bool *);
++      uint32_t prop_id = prop_mgr_.GetPropertyId(DRMProperty::FINGERPRINT_MASK);
++      int ret = drmModeAtomicAddProperty(req, obj_id, prop_id, mask);
++      *queued = ret >= 0;
++      if (ret < 0) {
++        DRM_LOGE("AtomicAddProperty failed obj_id 0x%x, prop_id %d, fingerprint mask %u ret %d",
++                 obj_id, prop_id, mask, ret);
++      }
++    } break;
++#endif
++
+     default:
+       DRM_LOGE("Invalid opcode %d to set on connector %d", code, obj_id);
+       break;
+diff --git a/sde-drm/drm_property.cpp b/sde-drm/drm_property.cpp
+index 5de330c..2c5d227 100644
+--- a/sde-drm/drm_property.cpp
++++ b/sde-drm/drm_property.cpp
+@@ -180,6 +180,9 @@ DRMProperty DRMPropertyManager::GetPropertyEnum(const std::string &name) const {
+   if (name == "dimming_bl_lut") { return DRMProperty::DIMMING_BL_LUT; }
+   if (name == "dimming_dyn_ctrl") { return DRMProperty::DIMMING_DYN_CTRL; }
+   if (name == "dimming_min_bl") { return DRMProperty::DIMMING_MIN_BL; }
++#ifdef CONNECTOR_PROP_UDFPS
++  if (name == "hbm_enable" || name == "fingerprint_mask") { return DRMProperty::FINGERPRINT_MASK; }
++#endif
+ 
+   return DRMProperty::INVALID;
+ }
+diff --git a/sde-drm/drm_property.h b/sde-drm/drm_property.h
+index aee72be..8c60a00 100644
+--- a/sde-drm/drm_property.h
++++ b/sde-drm/drm_property.h
+@@ -185,6 +185,7 @@ enum struct DRMProperty {
+   DIMMING_BL_LUT,
+   DIMMING_DYN_CTRL,
+   DIMMING_MIN_BL,
++  FINGERPRINT_MASK,
+ 
+   // Insert above
+   MAX
+diff --git a/sdm/include/core/layer_stack.h b/sdm/include/core/layer_stack.h
+index d9f2265..f00e960 100644
+--- a/sdm/include/core/layer_stack.h
++++ b/sdm/include/core/layer_stack.h
+@@ -372,6 +372,9 @@ struct LayerStackFlags {
+       uint32_t scaling_rgb_layer_present : 1;  //!< This flag indicates scaling rgb layer presence
+ 
+       bool use_metadata_refresh_rate : 1;
++
++      uint32_t udfps_dim_present : 1;      //!< Stack contains the UDFPS dim layer.
++      uint32_t udfps_pressed_present : 1;  //!< Stack contains the UDFPS illumination layer.
+     };
+ 
+     uint32_t flags = 0;               //!< For initialization purpose only.
+diff --git a/sdm/libs/core/display_base.cpp b/sdm/libs/core/display_base.cpp
+index f04fd6b..271e4ab 100644
+--- a/sdm/libs/core/display_base.cpp
++++ b/sdm/libs/core/display_base.cpp
+@@ -3159,6 +3159,11 @@ void DisplayBase::CommitLayerParams(LayerStack *layer_stack) {
+     return;
+   }
+ 
++#ifdef OPLUS_FINGERPRINT_MASK
++  disp_layer_stack_.info.flags.udfps_dim_present = layer_stack->flags.udfps_dim_present;
++  disp_layer_stack_.info.flags.udfps_pressed_present = layer_stack->flags.udfps_pressed_present;
++#endif
++
+   // Copy the acquire fence from clients layers  to HWLayers
+   uint32_t hw_layers_count = UINT32(disp_layer_stack_.info.hw_layers.size());
+ 
+diff --git a/sdm/libs/core/drm/hw_device_drm.cpp b/sdm/libs/core/drm/hw_device_drm.cpp
+index 04cc73b..ec30238 100644
+--- a/sdm/libs/core/drm/hw_device_drm.cpp
++++ b/sdm/libs/core/drm/hw_device_drm.cpp
+@@ -1840,6 +1840,17 @@ DisplayError HWDeviceDRM::DefaultCommit(HWLayersInfo *hw_layers_info) {
+   return kErrorNone;
+ }
+ 
++#ifdef OPLUS_FINGERPRINT_MASK
++bool HWDeviceDRM::QueueFingerprintMask(uint32_t mask) {
++  if (!IsPrimaryDisplay() || mask == committed_fingerprint_mask_) {
++    return false;
++  }
++  bool queued = false;
++  drm_atomic_intf_->Perform(DRMOps::CONNECTOR_SET_FINGERPRINT_MASK, token_.conn_id, mask, &queued);
++  return queued;
++}
++#endif
++
+ DisplayError HWDeviceDRM::AtomicCommit(HWLayersInfo *hw_layers_info) {
+   DTRACE_SCOPED();
+ 
+@@ -1852,6 +1863,16 @@ DisplayError HWDeviceDRM::AtomicCommit(HWLayersInfo *hw_layers_info) {
+   SetupAtomic(scoped_ref, hw_layers_info, false /* validate */,
+                                    &release_fence_fd, &retire_fence_fd);
+ 
++#ifdef OPLUS_FINGERPRINT_MASK
++  // Match the Oplus panel driver's hbm_enable bits.
++  constexpr uint32_t kDimLayer = 1u << 0;
++  constexpr uint32_t kFingerPressLayer = 1u << 1;
++  const auto &flags = hw_layers_info->flags;
++  const uint32_t fingerprint_mask = (flags.udfps_dim_present ? kDimLayer : 0) |
++                                    (flags.udfps_pressed_present ? kFingerPressLayer : 0);
++  const bool fingerprint_mask_queued = QueueFingerprintMask(fingerprint_mask);
++#endif
++
+   bool sync_commit = synchronous_commit_ || first_cycle_;
+ 
+   if (hw_layers_info->elapse_timestamp > 0) {
+@@ -1876,6 +1897,12 @@ DisplayError HWDeviceDRM::AtomicCommit(HWLayersInfo *hw_layers_info) {
+     return kErrorHardware;
+   }
+ 
++#ifdef OPLUS_FINGERPRINT_MASK
++  if (fingerprint_mask_queued) {
++    committed_fingerprint_mask_ = fingerprint_mask;
++  }
++#endif
++
+   DLOGD_IF(kTagDriverConfig, "RELEASE fence: fd: %s", Fence::GetStr(release_fence).c_str());
+   DLOGD_IF(kTagDriverConfig, "RETIRE fence: fd: %s", Fence::GetStr(retire_fence).c_str());
+ 
+@@ -2662,11 +2689,19 @@ DisplayError HWDeviceDRM::NullCommit(bool synchronous, bool retain_planes) {
+   DTRACE_SCOPED();
+   AddDimLayerIfNeeded();
+   drm_atomic_intf_->Perform(DRMOps::NULL_COMMIT_PANEL_FEATURES, 0 /* argument is not used */);
++#ifdef OPLUS_FINGERPRINT_MASK
++  const bool fingerprint_mask_queued = !retain_planes && QueueFingerprintMask(0);
++#endif
+   int ret = drm_atomic_intf_->Commit(synchronous , retain_planes);
+   if (ret) {
+     DLOGE("failed with error %d, crtc=%u", ret, token_.crtc_id);
+     return kErrorHardware;
+   }
++#ifdef OPLUS_FINGERPRINT_MASK
++  if (fingerprint_mask_queued) {
++    committed_fingerprint_mask_ = 0;
++  }
++#endif
+   DLOGI("Null commit succeeded crtc=%u", token_.crtc_id);
+ 
+   if (first_null_cycle_)
+diff --git a/sdm/libs/core/drm/hw_device_drm.h b/sdm/libs/core/drm/hw_device_drm.h
+index 5fc3dd6..a10f292 100644
+--- a/sdm/libs/core/drm/hw_device_drm.h
++++ b/sdm/libs/core/drm/hw_device_drm.h
+@@ -240,6 +240,9 @@ class HWDeviceDRM : public HWInterface {
+   DisplayError AtomicCommit(HWLayersInfo *hw_layers_info);
+   void SetupAtomic(Fence::ScopedRef &scoped_ref, HWLayersInfo *hw_layers_info, bool validate,
+                    int64_t *release_fence_fd, int64_t *retire_fence_fd);
++#ifdef OPLUS_FINGERPRINT_MASK
++  bool QueueFingerprintMask(uint32_t mask);
++#endif
+   void SetSecureConfig(const LayerBuffer &input_buffer, sde_drm::DRMSecureMode *fb_secure_mode,
+                        sde_drm::DRMSecurityLevel *security_level);
+   bool IsResolutionSwitchEnabled() const { return resolution_switch_enabled_; }
+@@ -313,6 +316,9 @@ class HWDeviceDRM : public HWInterface {
+   HWScaleDRM *hw_scale_ = {};
+   sde_drm::DRMManagerInterface *drm_mgr_intf_ = {};
+   sde_drm::DRMAtomicReqInterface *drm_atomic_intf_ = {};
++#ifdef OPLUS_FINGERPRINT_MASK
++  uint32_t committed_fingerprint_mask_ = UINT32_MAX;
++#endif
+   std::vector<HWDisplayAttributes> display_attributes_ = {};
+   uint32_t current_mode_index_ = 0;
+   sde_drm::DRMConnectorInfo connector_info_ = {};

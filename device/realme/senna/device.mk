@@ -90,6 +90,14 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/prebuilt/FlClash/install_flclash.sh:$(TARGET_COPY_OUT_PRODUCT)/etc/flclash/install_flclash.sh \
     $(LOCAL_PATH)/prebuilt/FlClash/init.flclash.rc:$(TARGET_COPY_OUT_PRODUCT)/etc/init/init.flclash.rc
 
+# Magisk is preinstalled with the same first-boot user-app flow as FlClash.
+# The APK is shipped as a data file and installed with pm install; it is not
+# a system app and can be updated or uninstalled normally.
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/prebuilt/Magisk/Magisk.apk.bin:$(TARGET_COPY_OUT_PRODUCT)/etc/magisk/Magisk.apk.bin \
+    $(LOCAL_PATH)/prebuilt/Magisk/install_magisk.sh:$(TARGET_COPY_OUT_PRODUCT)/etc/magisk/install_magisk.sh \
+    $(LOCAL_PATH)/prebuilt/Magisk/init.magisk.rc:$(TARGET_COPY_OUT_PRODUCT)/etc/init/init.magisk.rc
+
 # Wallpaper
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/prebuilt/wallpaper/default_wallpaper.jpg:$(TARGET_COPY_OUT_PRODUCT)/media/wallpaper/default_wallpaper.jpg

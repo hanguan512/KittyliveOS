@@ -1,6 +1,6 @@
 diff --git a/core/res/res/values-zh-rCN/hardware_startup_strings.xml b/core/res/res/values-zh-rCN/hardware_startup_strings.xml
 new file mode 100644
-index 0000000000000000000000000000000000000000..fdb3fa870b8a377bb44f39f90e8828e685b418c8
+index 000000000..fdb3fa870
 --- /dev/null
 +++ b/core/res/res/values-zh-rCN/hardware_startup_strings.xml
 @@ -0,0 +1,7 @@
@@ -13,7 +13,7 @@ index 0000000000000000000000000000000000000000..fdb3fa870b8a377bb44f39f90e8828e6
 +</resources>
 diff --git a/core/res/res/values/hardware_startup_strings.xml b/core/res/res/values/hardware_startup_strings.xml
 new file mode 100644
-index 0000000000000000000000000000000000000000..ce5f3a1e84c1615e4852e8cb4de4dd7a8214d9f4
+index 000000000..ce5f3a1e8
 --- /dev/null
 +++ b/core/res/res/values/hardware_startup_strings.xml
 @@ -0,0 +1,7 @@
@@ -25,7 +25,7 @@ index 0000000000000000000000000000000000000000..ce5f3a1e84c1615e4852e8cb4de4dd7a
 +    <string name="hardware_startup_audio_unavailable">Android started, but the audio service did not become available. Sound and recording may be limited.</string>
 +</resources>
 diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
-index f20a2b6a0e74fe8155c33d73ff446a4c47273f80..fa18350734e865d19d41d5a08c1f98b09f53a65a 100644
+index f20a2b6a0..fa1835073 100644
 --- a/core/res/res/values/symbols.xml
 +++ b/core/res/res/values/symbols.xml
 @@ -6623,6 +6623,9 @@
@@ -38,9 +38,93 @@ index f20a2b6a0e74fe8155c33d73ff446a4c47273f80..fa18350734e865d19d41d5a08c1f98b0
    <java-symbol type="drawable" name="ic_cross_device_sync_airplane" />
    <!-- Disable the Video Capability over IWLAN when Wi-Fi Calling is turned off  -->
    <java-symbol type="bool" name="config_disable_video_capability_when_wfc_off" />
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/domain/interactor/LightRevealScrimInteractorTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/domain/interactor/LightRevealScrimInteractorTest.kt
+index 9e25aa191..c5eaacbcb 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/domain/interactor/LightRevealScrimInteractorTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/domain/interactor/LightRevealScrimInteractorTest.kt
+@@ -34,6 +34,7 @@ import com.android.systemui.keyguard.shared.model.TransitionStep
+ import com.android.systemui.minmode.fakeMinModeManager
+ import com.android.systemui.kosmos.testScope
+ import com.android.systemui.power.data.repository.fakePowerRepository
++import com.android.systemui.power.shared.model.ScreenPowerState
+ import com.android.systemui.power.shared.model.WakeSleepReason
+ import com.android.systemui.power.shared.model.WakefulnessState
+ import com.android.systemui.scene.data.repository.Transition
+@@ -182,6 +183,30 @@ class LightRevealScrimInteractorTest : SysuiTestCase() {
+                 )
+         }
+ 
++    @Test
++    fun waking_defersRevealUntilScreenTurnsOn() =
++        kosmos.testScope.runTest {
++            fakePowerRepository.setScreenPowerState(ScreenPowerState.SCREEN_TURNING_ON)
++            runCurrent()
++            fakeLightRevealScrimRepository.revealAnimatorRequests.clear()
++            fakeKeyguardTransitionRepository.sendTransitionStep(
++                TransitionStep(
++                    from = KeyguardState.DOZING,
++                    to = KeyguardState.LOCKSCREEN,
++                    transitionState = TransitionState.STARTED,
++                )
++            )
++            runCurrent()
++            assertThat(fakeLightRevealScrimRepository.revealAnimatorRequests).isEmpty()
++
++            fakePowerRepository.setScreenPowerState(ScreenPowerState.SCREEN_ON)
++            runCurrent()
++            assertThat(fakeLightRevealScrimRepository.revealAnimatorRequests)
++                .containsExactly(
++                    RevealAnimatorRequest(reveal = true, duration = DEFAULT_REVEAL_DURATION)
++                )
++        }
++
+     @Test
+     fun maxAlpha_doesNotSupportAmbientMode() =
+         kosmos.testScope.runTest {
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/LightRevealScrimInteractor.kt b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/LightRevealScrimInteractor.kt
+index 1e70d0bd2..a0d85043b 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/LightRevealScrimInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/LightRevealScrimInteractor.kt
+@@ -39,7 +39,9 @@ import javax.inject.Inject
+ import kotlinx.coroutines.CoroutineDispatcher
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.collectLatest
+ import kotlinx.coroutines.flow.filter
++import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.flow.flatMapLatest
+ import kotlinx.coroutines.flow.flowOf
+ import kotlinx.coroutines.flow.flowOn
+@@ -65,8 +67,16 @@ constructor(
+ 
+     private fun listenForStartedKeyguardTransitionStep() {
+         scope.launch {
+-            transitionInteractor.startedKeyguardTransitionStep.collect {
++            transitionInteractor.startedKeyguardTransitionStep.collectLatest {
+                 scrimLogger.d(TAG, "listenForStartedKeyguardTransitionStep", it)
++                val reveal = willBeRevealedInState(it.to)
++                if (reveal && !screenIsShowingContent()) {
++                    // Start the reveal when the panel can show its frames.
++                    powerInteractor.get().screenPowerState.first { state ->
++                        state == ScreenPowerState.SCREEN_ON
++                    }
++                }
++
+                 val animationDuration =
+                     if (it.to == KeyguardState.AOD && isLastSleepDueToFold) {
+                         // Do not animate the scrim when folding as we want to cover the screen
+@@ -81,7 +91,7 @@ constructor(
+                     }
+ 
+                 repository.startRevealAmountAnimator(
+-                    willBeRevealedInState(it.to),
++                    reveal,
+                     duration = animationDuration,
+                 )
+             }
 diff --git a/services/core/java/com/android/server/HardwareServiceStartupMonitor.java b/services/core/java/com/android/server/HardwareServiceStartupMonitor.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..fb0f95d3d44f0beefd9f5c09aee954b5bd120df7
+index 000000000..fb0f95d3d
 --- /dev/null
 +++ b/services/core/java/com/android/server/HardwareServiceStartupMonitor.java
 @@ -0,0 +1,85 @@
@@ -130,7 +214,7 @@ index 0000000000000000000000000000000000000000..fb0f95d3d44f0beefd9f5c09aee954b5
 +    }
 +}
 diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
-index 4bb406fc598d41dee71cc551812a0897af2c3044..e3af133aac2af26a446b776dea512e857a5c5749 100644
+index 4bb406fc5..e3af133aa 100644
 --- a/services/java/com/android/server/SystemServer.java
 +++ b/services/java/com/android/server/SystemServer.java
 @@ -1461,6 +1461,9 @@ public final class SystemServer implements Dumpable {
